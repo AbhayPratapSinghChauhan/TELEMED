@@ -21,7 +21,7 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['patient', 'doctor', 'admin'],
+    enum: ['patient', 'doctor', 'admin', 'vendor'],
     required: true
   },
   // Doctor approval status (only for doctors)
@@ -83,6 +83,16 @@ const userSchema = new mongoose.Schema({
   },
   consultationFee: {
     type: Number
+  },
+  // Vendor-specific fields
+  pharmacyName: {
+    type: String
+  },
+  pharmacyAddress: {
+    type: String
+  },
+  pharmacyLicense: {
+    type: String
   }
 }, {
   timestamps: true

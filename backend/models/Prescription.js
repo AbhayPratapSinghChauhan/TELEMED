@@ -53,6 +53,17 @@ const prescriptionSchema = new mongoose.Schema({
     type: String,
     enum: ['active', 'completed', 'cancelled'],
     default: 'active'
+  },
+  revision: {
+    type: Number,
+    default: 1
+  },
+  lastEditedAt: {
+    type: Date
+  },
+  lastEditedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
   }
 }, {
   timestamps: true

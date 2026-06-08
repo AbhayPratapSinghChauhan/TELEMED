@@ -30,7 +30,11 @@ router.post('/signup', async (req, res) => {
       yearsOfExperience,
       hospital,
       qualifications,
-      consultationFee
+      consultationFee,
+      // Vendor fields
+      pharmacyName,
+      pharmacyAddress,
+      pharmacyLicense
     } = req.body;
 
     // Validate required fields
@@ -73,6 +77,13 @@ router.post('/signup', async (req, res) => {
           message: 'Please provide all required doctor fields'
         });
       }
+    } else if (role === 'vendor') {
+      if (!pharmacyName || !pharmacyAddress || !pharmacyLicense) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide all required pharmacy fields'
+        });
+      }
     }
 
     // Create user
@@ -100,18 +111,26 @@ router.post('/signup', async (req, res) => {
       // Doctors need admin approval
       userData.isApproved = false;
       userData.approvalStatus = 'pending';
+    } else if (role === 'vendor') {
+      userData.pharmacyName = pharmacyName;
+      userData.pharmacyAddress = pharmacyAddress;
+      userData.pharmacyLicense = pharmacyLicense;
+      // Pharmacy partners can login immediately
+      userData.isApproved = true;
+      userData.approvalStatus = 'approved';
     }
 
     const user = new User(userData);
     await user.save();
 
-    // Generate token only for patients (doctors must be approved first)
-    const token = role === 'patient' ? generateToken(user._id) : null;
+    const token = role === 'patient' || role === 'vendor' ? generateToken(user._id) : null;
 
     res.status(201).json({
       success: true,
       message: role === 'patient' 
         ? 'Patient account created successfully' 
+        : role === 'vendor' 
+        ? 'Vendor account created successfully'
         : 'Doctor account created successfully. Please wait for admin approval before logging in.',
       token,
       user: {
@@ -132,6 +151,11 @@ router.post('/signup', async (req, res) => {
           hospital: user.hospital,
           qualifications: user.qualifications,
           consultationFee: user.consultationFee
+        }),
+        ...(user.role === 'vendor' && {
+          pharmacyName: user.pharmacyName,
+          pharmacyAddress: user.pharmacyAddress,
+          pharmacyLicense: user.pharmacyLicense
         })
       }
     });
@@ -231,6 +255,11 @@ router.post('/login', async (req, res) => {
           isApproved: user.isApproved,
           approvalStatus: user.approvalStatus
         }),
+        ...(user.role === 'vendor' && {
+          pharmacyName: user.pharmacyName,
+          pharmacyAddress: user.pharmacyAddress,
+          pharmacyLicense: user.pharmacyLicense
+        }),
         ...(user.role === 'admin' && {
           // Admin specific fields if needed in future
         })
@@ -288,6 +317,11 @@ router.get('/me', async (req, res) => {
           hospital: user.hospital,
           qualifications: user.qualifications,
           consultationFee: user.consultationFee
+        }),
+        ...(user.role === 'vendor' && {
+          pharmacyName: user.pharmacyName,
+          pharmacyAddress: user.pharmacyAddress,
+          pharmacyLicense: user.pharmacyLicense
         })
       }
     });

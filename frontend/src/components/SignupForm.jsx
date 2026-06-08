@@ -21,7 +21,11 @@ function SignupForm({ onClose, onSignupSuccess }) {
     yearsOfExperience: '',
     hospital: '',
     qualifications: '',
-    consultationFee: ''
+    consultationFee: '',
+    // Pharmacy fields
+    pharmacyName: '',
+    pharmacyAddress: '',
+    pharmacyLicense: ''
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
@@ -75,6 +79,10 @@ function SignupForm({ onClose, onSignupSuccess }) {
       if (!formData.hospital.trim()) newErrors.hospital = 'Hospital/Clinic name is required';
       if (!formData.qualifications.trim()) newErrors.qualifications = 'Qualifications are required';
       if (!formData.consultationFee) newErrors.consultationFee = 'Consultation fee is required';
+    } else if (role === 'vendor') {
+      if (!formData.pharmacyName.trim()) newErrors.pharmacyName = 'Pharmacy Name is required';
+      if (!formData.pharmacyAddress.trim()) newErrors.pharmacyAddress = 'Pharmacy Address is required';
+      if (!formData.pharmacyLicense.trim()) newErrors.pharmacyLicense = 'Pharmacy License is required';
     }
 
     setErrors(newErrors);
@@ -113,6 +121,10 @@ function SignupForm({ onClose, onSignupSuccess }) {
         submitData.hospital = formData.hospital;
         submitData.qualifications = formData.qualifications;
         submitData.consultationFee = parseFloat(formData.consultationFee);
+      } else if (role === 'vendor') {
+        submitData.pharmacyName = formData.pharmacyName;
+        submitData.pharmacyAddress = formData.pharmacyAddress;
+        submitData.pharmacyLicense = formData.pharmacyLicense;
       }
 
       const response = await fetch('http://localhost:4000/api/auth/signup', {
@@ -138,6 +150,12 @@ function SignupForm({ onClose, onSignupSuccess }) {
           alert('Doctor account created successfully! Your registration is pending admin approval. You will be able to login once an administrator approves your credentials.');
           onClose();
           // Don't open login modal for doctors - they need to wait for approval
+        } else if (role === 'vendor') {
+          alert('Pharmacy Partner account created successfully! Please login to continue.');
+          onClose();
+          if (onSignupSuccess) {
+            onSignupSuccess();
+          }
         }
       } else {
         // Handle validation errors from backend
@@ -173,6 +191,13 @@ function SignupForm({ onClose, onSignupSuccess }) {
             onClick={() => setRole('doctor')}
           >
             Doctor
+          </button>
+          <button
+            type="button"
+            className={`segmented__btn ${role === 'vendor' ? 'is-active' : ''}`}
+            onClick={() => setRole('vendor')}
+          >
+            Pharmacy
           </button>
         </div>
       </div>
@@ -425,6 +450,53 @@ function SignupForm({ onClose, onSignupSuccess }) {
                 step="0.01"
               />
               {errors.consultationFee && <span className="form__error">{errors.consultationFee}</span>}
+            </div>
+          </>
+        )}
+
+        {/* Pharmacy-Specific Fields */}
+        {role === 'vendor' && (
+          <>
+            <div className="form__field">
+              <label className="form__label" htmlFor="pharmacyName">Pharmacy Name *</label>
+              <input
+                type="text"
+                id="pharmacyName"
+                name="pharmacyName"
+                className="form__input"
+                value={formData.pharmacyName || ''}
+                onChange={handleChange}
+                placeholder="HealthFirst Pharmacy"
+              />
+              {errors.pharmacyName && <span className="form__error">{errors.pharmacyName}</span>}
+            </div>
+
+            <div className="form__field">
+              <label className="form__label" htmlFor="pharmacyLicense">Pharmacy License Number *</label>
+              <input
+                type="text"
+                id="pharmacyLicense"
+                name="pharmacyLicense"
+                className="form__input"
+                value={formData.pharmacyLicense || ''}
+                onChange={handleChange}
+                placeholder="LIC-PHARM-9988"
+              />
+              {errors.pharmacyLicense && <span className="form__error">{errors.pharmacyLicense}</span>}
+            </div>
+
+            <div className="form__field" style={{ gridColumn: 'span 2' }}>
+              <label className="form__label" htmlFor="pharmacyAddress">Pharmacy Address *</label>
+              <textarea
+                id="pharmacyAddress"
+                name="pharmacyAddress"
+                className="form__textarea"
+                value={formData.pharmacyAddress || ''}
+                onChange={handleChange}
+                placeholder="Pharmacy location, Street, Zip"
+                rows="2"
+              />
+              {errors.pharmacyAddress && <span className="form__error">{errors.pharmacyAddress}</span>}
             </div>
           </>
         )}

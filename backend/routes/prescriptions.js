@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Prescription = require('../models/Prescription');
 const Appointment = require('../models/Appointment');
+const MedicalHistory = require('../models/MedicalHistory');
 
 const router = express.Router();
 
@@ -100,6 +101,19 @@ router.post('/create', isAuthenticated, async (req, res) => {
     });
 
     await prescription.save();
+
+    // Add to patient's medical history timeline
+    await MedicalHistory.create({
+      patient: patientId,
+      entryType: 'prescription',
+      appointment: appointmentId || null,
+      prescription: prescription._id,
+      title: 'Prescription',
+      summary: diagnosis || 'Prescription issued',
+      occurredAt: prescription.createdAt || new Date(),
+      createdBy: req.user._id
+    }).catch(() => null);
+
     await prescription.populate('patient', 'name email');
     await prescription.populate('doctor', 'name email specialization');
     if (appointmentId) {
@@ -217,6 +231,64 @@ router.get('/:prescriptionId', isAuthenticated, async (req, res) => {
       success: false,
       message: 'Server error'
     });
+  }
+});
+
+// Edit prescription (Doctor)
+router.patch('/:prescriptionId', isAuthenticated, async (req, res) => {
+  try {
+    if (req.user.role !== 'doctor') {
+      return res.status(403).json({ success: false, message: 'Only doctors can edit prescriptions' });
+    }
+
+    const { prescriptionId } = req.params;
+    const prescription = await Prescription.findById(prescriptionId);
+    if (!prescription) {
+      return res.status(404).json({ success: false, message: 'Prescription not found' });
+    }
+    if (prescription.doctor.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const { medications, diagnosis, notes, status } = req.body || {};
+
+    if (medications) {
+      if (!Array.isArray(medications) || medications.length === 0) {
+        return res.status(400).json({ success: false, message: 'medications must be a non-empty array' });
+      }
+      for (const med of medications) {
+        if (!med.name || !med.dosage || !med.frequency || !med.duration) {
+          return res.status(400).json({
+            success: false,
+            message: 'Each medication must have name, dosage, frequency, and duration'
+          });
+        }
+      }
+      prescription.medications = medications;
+    }
+
+    if (diagnosis !== undefined) prescription.diagnosis = diagnosis || null;
+    if (notes !== undefined) prescription.notes = notes || null;
+    if (status !== undefined) {
+      if (!['active', 'completed', 'cancelled'].includes(status)) {
+        return res.status(400).json({ success: false, message: 'Invalid status' });
+      }
+      prescription.status = status;
+    }
+
+    prescription.revision = (prescription.revision || 1) + 1;
+    prescription.lastEditedAt = new Date();
+    prescription.lastEditedBy = req.user._id;
+
+    await prescription.save();
+    await prescription.populate('patient', 'name email');
+    await prescription.populate('doctor', 'name email specialization');
+    await prescription.populate('appointment', 'date time reason');
+
+    return res.json({ success: true, message: 'Prescription updated', prescription });
+  } catch (error) {
+    console.error('Error editing prescription:', error);
+    return res.status(500).json({ success: false, message: 'Server error' });
   }
 });
 

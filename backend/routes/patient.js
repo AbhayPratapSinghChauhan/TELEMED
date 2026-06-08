@@ -113,6 +113,23 @@ router.get('/doctors/:doctorId', isAuthenticated, async (req, res) => {
   }
 });
 
+// Get all registered pharmacies/vendors
+router.get('/pharmacies', isAuthenticated, async (req, res) => {
+  try {
+    const pharmacies = await User.find({ role: 'vendor' })
+      .select('name pharmacyName pharmacyAddress pharmacyLicense')
+      .sort({ pharmacyName: 1 });
+
+    res.json({
+      success: true,
+      pharmacies
+    });
+  } catch (error) {
+    console.error('Error fetching pharmacies:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
+
 module.exports = router;
 
 

@@ -238,6 +238,10 @@ function DoctorDashboard() {
     window.location.href = '/';
   };
 
+  const openConsultationNotes = (appointmentId) => {
+    navigate(`/doctor/consultations/${appointmentId}`);
+  };
+
   return (
     <div className="dashboard">
       <header className="dashboard__header">
@@ -344,6 +348,13 @@ function DoctorDashboard() {
                               >
                                 Create Prescription
                               </button>
+                              <button
+                                className="btn btn-outline"
+                                onClick={() => openConsultationNotes(appointment._id)}
+                                style={{ marginLeft: '0.5rem' }}
+                              >
+                                Consultation Notes
+                              </button>
                             </div>
                           </div>
                         ))
@@ -425,6 +436,13 @@ function DoctorDashboard() {
                                   onClick={() => navigate(`/consult/${appointment._id}`)}
                                 >
                                   Join Call
+                                </button>
+                                <button
+                                  className="btn btn-outline"
+                                  style={{ marginLeft: '0.5rem' }}
+                                  onClick={() => openConsultationNotes(appointment._id)}
+                                >
+                                  Notes
                                 </button>
                               </div>
                             ))

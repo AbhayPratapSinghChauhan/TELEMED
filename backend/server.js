@@ -4,6 +4,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const path = require('path');
 
 dotenv.config();
 
@@ -26,6 +27,10 @@ const activeRooms = new Map();
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -33,6 +38,14 @@ app.use('/api/admin', require('./routes/admin'));
 app.use('/api/patient', require('./routes/patient'));
 app.use('/api/appointments', require('./routes/appointments'));
 app.use('/api/prescriptions', require('./routes/prescriptions'));
+app.use('/api/consultations', require('./routes/consultations'));
+app.use('/api/medical-history', require('./routes/medicalHistory'));
+app.use('/api/translation', require('./routes/translation'));
+app.use('/api/assistant', require('./routes/assistant'));
+app.use('/api/orders', require('./routes/orders'));
+
+// Uploaded files (reports)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -115,6 +128,20 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('translation-audio', ({ appointmentId, audioBase64 }) => {
+    if (!appointmentId || !audioBase64) {
+      return;
+    }
+    socket.to(appointmentId).emit('translation-audio', { audioBase64 });
+  });
+
+  socket.on('translation-event', ({ appointmentId, audioBase64, sourceText, translatedText, senderName }) => {
+    if (!appointmentId) {
+      return;
+    }
+    socket.to(appointmentId).emit('translation-event', { audioBase64, sourceText, translatedText, senderName });
+  });
+
   socket.on('leave-room', leaveRoom);
   socket.on('disconnect', () => {
     leaveRoom();
@@ -124,35 +151,193 @@ io.on('connection', (socket) => {
 
 // Connect to MongoDB
 const connectDB = async () => {
+  let mongoServer = null;
+  let connectionString = process.env.MONGODB_URI;
+
   try {
-    if (!process.env.MONGODB_URI) {
-      throw new Error('MONGODB_URI is not defined in .env file');
+    if (!connectionString) {
+      console.log('ℹ️ MONGODB_URI is not defined in .env. Starting in-memory MongoDB...');
+      const { MongoMemoryServer } = require('mongodb-memory-server');
+      mongoServer = await MongoMemoryServer.create();
+      connectionString = mongoServer.getUri();
     }
-    
-    await mongoose.connect(process.env.MONGODB_URI);
-    console.log('✅ Connected to MongoDB');
-    
+
+    try {
+      console.log('🔌 Connecting to MongoDB...');
+      await mongoose.connect(connectionString, {
+        serverSelectionTimeoutMS: 5000
+      });
+      console.log('✅ Connected to MongoDB');
+    } catch (err) {
+      console.error('❌ MongoDB connection error:', err.message);
+      if (!mongoServer) {
+        console.log('ℹ️ Attempting to fallback to in-memory MongoDB database...');
+        const { MongoMemoryServer } = require('mongodb-memory-server');
+        mongoServer = await MongoMemoryServer.create();
+        connectionString = mongoServer.getUri();
+        await mongoose.connect(connectionString);
+        console.log('✅ Connected to In-memory MongoDB at:', connectionString);
+      } else {
+        throw err;
+      }
+    }
+
+    // Auto-create default users if not exists
+    try {
+      const User = require('./models/User');
+      
+      // Seed Admin
+      const existingAdmin = await User.findOne({ role: 'admin', email: 'admin@telemed.com' });
+      if (!existingAdmin) {
+        const admin = new User({
+          name: 'Administrator',
+          email: 'admin@telemed.com',
+          password: 'Admin@123', // Will be hashed by User pre-save hook
+          role: 'admin',
+          isApproved: true,
+          approvalStatus: 'approved'
+        });
+        await admin.save();
+        console.log('✅ Default Admin user auto-created (admin@telemed.com / Admin@123)');
+      } else {
+        console.log('ℹ️ Admin user already exists');
+      }
+
+      // Seed Doctors
+      const doctor1 = await User.findOne({ email: 'doctor1@telemed.com' });
+      if (!doctor1) {
+        await new User({
+          name: 'Dr. Sarah Connor',
+          email: 'doctor1@telemed.com',
+          password: 'Doctor@123',
+          role: 'doctor',
+          isApproved: true,
+          approvalStatus: 'approved',
+          specialization: 'Cardiology',
+          licenseNumber: 'LIC88910',
+          yearsOfExperience: 12,
+          hospital: 'Metro Heart Institute',
+          qualifications: 'MBBS, MD (Cardiology)',
+          consultationFee: 800
+        }).save();
+        console.log('✅ Doctor 1 auto-created (doctor1@telemed.com / Doctor@123)');
+      }
+
+      const doctor2 = await User.findOne({ email: 'doctor2@telemed.com' });
+      if (!doctor2) {
+        await new User({
+          name: 'Dr. John Watson',
+          email: 'doctor2@telemed.com',
+          password: 'Doctor@123',
+          role: 'doctor',
+          isApproved: true,
+          approvalStatus: 'approved',
+          specialization: 'Pediatrics',
+          licenseNumber: 'LIC10229',
+          yearsOfExperience: 8,
+          hospital: 'City Pediatrics Care',
+          qualifications: 'MBBS, DCH (Pediatrics)',
+          consultationFee: 500
+        }).save();
+        console.log('✅ Doctor 2 auto-created (doctor2@telemed.com / Doctor@123)');
+      }
+
+      const doctor3 = await User.findOne({ email: 'doctor3@telemed.com' });
+      if (!doctor3) {
+        await new User({
+          name: 'Dr. Elizabeth Blackwell',
+          email: 'doctor3@telemed.com',
+          password: 'Doctor@123',
+          role: 'doctor',
+          isApproved: true,
+          approvalStatus: 'approved',
+          specialization: 'General Medicine',
+          licenseNumber: 'LIC73920',
+          yearsOfExperience: 15,
+          hospital: 'General Wellness Hospital',
+          qualifications: 'MBBS, MD (General Medicine)',
+          consultationFee: 400
+        }).save();
+        console.log('✅ Doctor 3 auto-created (doctor3@telemed.com / Doctor@123)');
+      }
+
+      // Seed Patients
+      const patient1 = await User.findOne({ email: 'patient1@telemed.com' });
+      if (!patient1) {
+        await new User({
+          name: 'Alice Smith',
+          email: 'patient1@telemed.com',
+          password: 'Patient@123',
+          role: 'patient',
+          phone: '+15550199',
+          gender: 'female',
+          dateOfBirth: new Date('1995-04-12')
+        }).save();
+        console.log('✅ Patient 1 auto-created (patient1@telemed.com / Patient@123)');
+      }
+
+      // Seed Pharmacy Vendors
+      const vendor1 = await User.findOne({ email: 'vendor1@telemed.com' });
+      if (!vendor1) {
+        await new User({
+          name: 'City Meds Pharmacist',
+          email: 'vendor1@telemed.com',
+          password: 'Vendor@123',
+          role: 'vendor',
+          isApproved: true,
+          approvalStatus: 'approved',
+          pharmacyName: 'City Meds Pharmacy',
+          pharmacyAddress: '102 Main Street, City Center',
+          pharmacyLicense: 'PHARM-88910'
+        }).save();
+        console.log('✅ Vendor 1 (City Meds Pharmacy) auto-created (vendor1@telemed.com / Vendor@123)');
+      }
+
+      const vendor2 = await User.findOne({ email: 'vendor2@telemed.com' });
+      if (!vendor2) {
+        await new User({
+          name: 'Wellness Pharmacist',
+          email: 'vendor2@telemed.com',
+          password: 'Vendor@123',
+          role: 'vendor',
+          isApproved: true,
+          approvalStatus: 'approved',
+          pharmacyName: 'Wellness Pharma',
+          pharmacyAddress: '404 Green Road, East District',
+          pharmacyLicense: 'PHARM-10229'
+        }).save();
+        console.log('✅ Vendor 2 (Wellness Pharma) auto-created (vendor2@telemed.com / Vendor@123)');
+      }
+
+      // Seed AI Doctor
+      const aiDoctor = await User.findOne({ email: 'ai.assistant@telemed.com' });
+      if (!aiDoctor) {
+        await new User({
+          name: 'AI Health Assistant',
+          email: 'ai.assistant@telemed.com',
+          password: 'Assistant@123',
+          role: 'doctor',
+          isApproved: true,
+          approvalStatus: 'approved',
+          specialization: 'Artificial Intelligence',
+          licenseNumber: 'LIC-AI-888',
+          yearsOfExperience: 5,
+          hospital: 'TeleMed Virtual Clinic',
+          qualifications: 'LLM, MD (Virtual Triage)',
+          consultationFee: 0
+        }).save();
+        console.log('✅ AI Doctor auto-created (ai.assistant@telemed.com)');
+      }
+    } catch (seedError) {
+      console.error('⚠️ Failed to seed mock database:', seedError.message);
+    }
+
     const PORT = process.env.PORT || 5000;
     httpServer.listen(PORT, () => {
       console.log(`🚀 Server + Socket.IO running on port ${PORT}`);
     });
   } catch (error) {
-    console.error('❌ MongoDB connection error:', error.message);
-    
-    if (error.message.includes('authentication failed')) {
-      console.error('\n💡 Troubleshooting tips:');
-      console.error('1. Check if your MongoDB password is correct');
-      console.error('2. If password contains special characters, URL-encode them:');
-      console.error('   - @ becomes %40');
-      console.error('   - # becomes %23');
-      console.error('   - / becomes %2F');
-      console.error('   - : becomes %3A');
-      console.error('3. Make sure your IP address is whitelisted in MongoDB Atlas');
-      console.error('4. Verify the database user exists in MongoDB Atlas');
-      console.error('\n📝 Connection string format:');
-      console.error('mongodb+srv://username:password@cluster.mongodb.net/database');
-    }
-    
+    console.error('❌ Critical MongoDB / Server startup error:', error.message);
     process.exit(1);
   }
 };
